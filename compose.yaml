@@ -1,0 +1,14 @@
+services:
+  openshelf:
+    build: .
+    ports:
+      - "${PORT:-8000}:8000"
+    environment:
+      DATA_DIR: /data
+      MAX_CONCURRENT_DOWNLOADS: ${MAX_CONCURRENT_DOWNLOADS:-2}
+      MAX_MEDIA_DURATION_SECONDS: ${MAX_MEDIA_DURATION_SECONDS:-3600}
+    volumes:
+      - openshelf-data:/data
+    restart: unless-stopped
+volumes:
+  openshelf-data:
