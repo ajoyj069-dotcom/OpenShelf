@@ -51,7 +51,9 @@ def run_download(job_id, url):
 async def worker():
     while True:
         c = connect()
-        rows = c.execute("SELECT id,url FROM jobs WHERE status='queued' ORDER BY created LIMIT ?", (MAX_CONCURRENT,)).fetchall()
+        active = c.execute("SELECT COUNT(*) AS n FROM jobs WHERE status IN ('claimed','running')").fetchone()["n"]
+        slots = max(0, MAX_CONCURRENT - active)
+        rows = c.execute("SELECT id,url FROM jobs WHERE status='queued' ORDER BY created LIMIT ?", (slots,)).fetchall()
         for row in rows:
             changed = c.execute("UPDATE jobs SET status='claimed' WHERE id=? AND status='queued'", (row["id"],)).rowcount
             if changed:
