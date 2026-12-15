@@ -1,4 +1,4 @@
-import asyncio, json, os, re, sqlite3, subprocess, threading, uuid
+import asyncio, json, os, sqlite3, subprocess, uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlparse
@@ -10,9 +10,9 @@ from pydantic import BaseModel, HttpUrl, field_validator
 DATA = Path(os.getenv("DATA_DIR", "/data"))
 DOWNLOADS = DATA / "downloads"
 DB = DATA / "openshelf.sqlite3"
-MAX_CONCURRENT = max(1, int(os.getenv("MAX_CONCURRENT_DOWNLOADS", "2")))
+MAX_CONCURRENT = max(1, int(os.getenv("MAX_CONCURRENT_DOWNLOADS", "1")))
 MAX_DURATION = int(os.getenv("MAX_MEDIA_DURATION_SECONDS", "3600"))
-ALLOWED = {"instagram.com", "www.instagram.com", "facebook.com", "www.facebook.com", "m.facebook.com", "x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"}
+ALLOWED = {"instagram.com", "www.instagram.com", "facebook.com", "www.facebook.com", "m.facebook.com"}
 
 def connect():
     DATA.mkdir(parents=True, exist_ok=True); DOWNLOADS.mkdir(parents=True, exist_ok=True)
@@ -24,7 +24,7 @@ def validate_url(value):
     p = urlparse(str(value))
     host = (p.hostname or "").lower()
     if p.scheme != "https" or host not in ALLOWED or not p.path or p.username or p.password:
-        raise ValueError("Use an HTTPS URL from a supported public Instagram, Facebook, or X page.")
+        raise ValueError("Enter an HTTPS public Instagram or Facebook profile, page, or post URL.")
     return str(value)
 
 class JobIn(BaseModel):
@@ -43,7 +43,7 @@ def run_download(job_id, url):
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=6*60*60)
         found = [str(p.relative_to(DOWNLOADS)) for p in outdir.iterdir() if p.is_file() and not p.name.endswith((".part", ".ytdl"))]
         status = "completed" if found else "failed"
-        err = None if found else (proc.stderr[-3000:] or "No accessible media was found.")
+        err = None if found else ((proc.stderr or proc.stdout)[-3000:] or "No anonymously accessible media was found. The platform may restrict automated access.")
         c = connect(); c.execute("UPDATE jobs SET status=?,finished=unixepoch(),error=?,files=? WHERE id=?", (status,err,json.dumps(found),job_id)); c.commit(); c.close()
     except Exception as e:
         c = connect(); c.execute("UPDATE jobs SET status='failed',finished=unixepoch(),error=? WHERE id=?", (str(e)[:3000],job_id)); c.commit(); c.close()
@@ -56,8 +56,7 @@ async def worker():
         rows = c.execute("SELECT id,url FROM jobs WHERE status='queued' ORDER BY created LIMIT ?", (slots,)).fetchall()
         for row in rows:
             changed = c.execute("UPDATE jobs SET status='claimed' WHERE id=? AND status='queued'", (row["id"],)).rowcount
-            if changed:
-                asyncio.create_task(asyncio.to_thread(run_download, row["id"], row["url"]))
+            if changed: asyncio.create_task(asyncio.to_thread(run_download, row["id"], row["url"]))
         c.commit(); c.close()
         await asyncio.sleep(2)
 
@@ -68,7 +67,7 @@ async def lifespan(app):
     yield
     task.cancel()
 
-app = FastAPI(title="OpenShelf", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="OpenShelf", version="1.1.0", lifespan=lifespan)
 STATIC = Path(__file__).parent.parent / "static"
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
@@ -76,7 +75,7 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 def home(): return (STATIC / "index.html").read_text()
 
 @app.get("/health")
-def health(): return {"ok": True, "service": "openshelf"}
+def health(): return {"ok": True, "service": "openshelf", "platforms": ["instagram", "facebook"]}
 
 @app.post("/api/jobs", status_code=202)
 def create_job(body: JobIn):
