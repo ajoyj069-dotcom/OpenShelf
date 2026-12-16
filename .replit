@@ -1,0 +1,15 @@
+run = "sh -c 'pip install -r requirements.txt -q && uvicorn app.main:app --host 0.0.0.0 --port ${PORT}'"
+entrypoint = "app/main.py"
+modules = ["python-3.11"]
+
+[nix]
+channel = "stable-24_05"
+
+[deployment]
+run = ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port $PORT"]
+deploymentTarget = "cloudrun"
+build = ["sh", "-c", "pip install -r requirements.txt"]
+
+[[ports]]
+localPort = 8000
+externalPort = 80
