@@ -30,10 +30,10 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
-    private static final String DEFAULT_SERVER = "https://openshelf-web-production.up.railway.app";
+    private static final String DEFAULT_SERVER = ""; // user-provided HTTPS OpenShelf server
     private final Handler handler = new Handler(Looper.getMainLooper());
     private EditText server, urls;
-    private Spinner mode, quality, format;
+    private Spinner mode, quality;
     private CheckBox photos, videos, permission;
     private TextView status, capabilities, history;
     private Button downloadButton;
@@ -80,13 +80,12 @@ public class MainActivity extends Activity {
         add(root, label("OpenShelf", 30, true));
         add(root, label("Public media archive · Android", 14, false));
         add(root, label("SERVER URL (HTTPS)", 12, true));
-        server = field("https://your-server", DEFAULT_SERVER, 1); server.setSingleLine(true); add(root, server);
-        add(root, label("Paste public Instagram, Facebook or X links. Profile collection is best-effort and depends on current extractor support.", 13, false));
+        server = field("https://your-openshelf-server", DEFAULT_SERVER, 1); server.setSingleLine(true); add(root, server);
+        add(root, label("Paste public Instagram or Facebook profile, page or post URLs. Profile collection is capped by the server (default 25 items per job).", 13, false));
         add(root, label("MEDIA URLS", 12, true));
         urls = field("One URL per line", "", 4); add(root, urls);
         add(root, label("JOB TYPE", 12, true)); mode = choices("Single post", "Bulk / profile collection"); add(root, mode);
-        add(root, label("VIDEO QUALITY", 12, true)); quality = choices("Best available", "Original quality", "1080p or lower", "720p or lower", "Smallest file"); add(root, quality);
-        add(root, label("FILE FORMAT", 12, true)); format = choices("Original format", "MP4 where available", "Keep all originals"); add(root, format);
+        add(root, label("VIDEO QUALITY", 12, true)); quality = choices("Best available", "1080p max", "720p max"); add(root, quality);
         photos = new CheckBox(this); photos.setText("Photos"); photos.setChecked(true); add(root, photos);
         videos = new CheckBox(this); videos.setText("Videos"); videos.setChecked(true); add(root, videos);
         permission = new CheckBox(this); permission.setText("I own this media or have permission to save it"); add(root, permission);
@@ -100,9 +99,16 @@ public class MainActivity extends Activity {
         downloadButton = button("Download latest ZIP archive"); downloadButton.setVisibility(View.GONE);
         add(root, downloadButton);
         downloadButton.setOnClickListener(v -> downloadArchive());
-        add(root, label("No social passwords, cookies or session tokens are used. Private accounts, private groups and login-gated content are not supported. Respect rights, privacy and platform terms.", 12, false));
+        add(root, label("No social passwords, cookies or session tokens are used. Private accounts, private groups and login-gated content are not supported and cannot be bypassed. Respect rights, privacy and platform terms.", 12, false));
     }
     private String base() { return server.getText().toString().trim().replaceAll("/+$", ""); }
+    private String qualityCode() {
+        switch (quality.getSelectedItemPosition()) {
+            case 1: return "1080p";
+            case 2: return "720p";
+            default: return "best";
+        }
+    }
     private interface Callback { void done(String body, Exception error); }
     private void request(String path, String method, JSONObject payload, Callback callback) {
         String endpoint = base() + path;
@@ -145,13 +151,13 @@ public class MainActivity extends Activity {
         boolean bulk = mode.getSelectedItemPosition() == 1;
         if (!bulk && links.length() != 1) { status.setText("Single post mode accepts one URL. Select Bulk for multiple links."); return; }
         JSONArray media = new JSONArray();
-        if (photos.isChecked()) media.put("Photos"); if (videos.isChecked()) media.put("Videos");
+        if (photos.isChecked()) media.put("photos"); if (videos.isChecked()) media.put("videos");
         if (media.length() == 0) { status.setText("Choose Photos, Videos or both."); return; }
         try {
             JSONObject payload = new JSONObject();
             payload.put("urls", links); payload.put("mode", bulk ? "bulk" : "single");
-            payload.put("quality", quality.getSelectedItem().toString());
-            payload.put("format", format.getSelectedItem().toString()); payload.put("media", media);
+            payload.put("quality", qualityCode()); payload.put("media", media);
+            payload.put("confirm_permission", true);
             status.setText("Submitting…");
             request("/api/jobs", "POST", payload, (body, error) -> {
                 if (error != null) { status.setText("Queue failed: " + error.getMessage()); return; }
@@ -171,7 +177,8 @@ public class MainActivity extends Activity {
                     JSONObject data = new JSONObject(body), platforms = data.optJSONObject("platforms");
                     StringBuilder names = new StringBuilder();
                     if (platforms != null) { java.util.Iterator<String> it = platforms.keys(); while (it.hasNext()) { if (names.length()>0) names.append(", "); names.append(it.next()); } }
-                    capabilities.setText(data.optString("access") + "\nPlatforms: " + names);
+                    capabilities.setText(data.optString("access") + "\nPlatforms: " + names
+                        + "\nQuality: " + data.optJSONArray("quality_presets") + " · Max items/job: " + data.optInt("max_items_per_job"));
                 } catch (Exception e) { capabilities.setText("Connected; capability response could not be parsed."); }
             }
         });
@@ -181,15 +188,17 @@ public class MainActivity extends Activity {
         request("/api/jobs?limit=20", "GET", null, (body, error) -> {
             if (error != null) { history.setText("Could not load jobs: " + error.getMessage()); return; }
             try {
-                JSONArray items = new JSONObject(body).optJSONArray("items");
+                JSONArray items = new JSONArray(body);
                 StringBuilder out = new StringBuilder(); latestArchive = null; latestJobId = null;
-                if (items == null || items.length() == 0) out.append("No downloads yet.");
-                else for (int i=0; i<items.length(); i++) {
+                if (items.length() == 0) out.append("No downloads yet.");
+                else for (int i = 0; i < items.length(); i++) {
                     JSONObject job = items.getJSONObject(i); String id = job.optString("id");
                     out.append(job.optString("status").toUpperCase()).append(" · ")
                        .append(id.substring(0, Math.min(8, id.length()))).append(" · ")
-                       .append(job.optInt("completed_urls")).append('/').append(job.optInt("total_urls")).append(" links\n")
-                       .append(job.optString("message")).append("\n\n");
+                       .append(job.optInt("progress_done")).append('/').append(job.optInt("progress_total")).append(" links\n")
+                       .append(job.optString("message", "")).append("\n");
+                    if (!job.isNull("error")) out.append(job.optString("error")).append("\n");
+                    out.append("\n");
                     String archive = job.optString("download_url", "");
                     if (latestArchive == null && !archive.isEmpty() && !"null".equals(archive)) { latestArchive = archive; latestJobId = id; }
                 }
