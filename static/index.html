@@ -1,8 +1,25 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101827"><title>OpenShelf — Instagram & Facebook downloader</title><link rel="stylesheet" href="/static/style.css"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101827"><title>OpenShelf — Instagram &amp; Facebook downloader</title><link rel="stylesheet" href="/static/style.css"></head>
 <body><main class="shell"><header><div class="brand"><span class="mark">O</span><div><h1>OpenShelf</h1><p>Public media downloader</p></div></div><span class="pill">NO SOCIAL LOGIN</span></header>
-<section class="hero"><p class="eyebrow">INSTAGRAM + FACEBOOK</p><h2>One public link. Your media shelf.</h2><p class="muted">Paste a public Instagram profile, Facebook page, or post URL. OpenShelf attempts to collect photos and videos the platform makes accessible without an account login.</p>
-<form id="form"><label for="url">Public Instagram or Facebook URL</label><div class="inputrow"><input id="url" type="url" placeholder="https://www.instagram.com/… or facebook.com/…" required><button id="submit">Find media <span>→</span></button></div><p id="message" role="status"></p></form>
-<p class="notice">No Instagram or Facebook credentials are requested. Private profiles, login-gated media, and platform restrictions cannot be accessed or bypassed. Only download content you own or are authorized to save.</p></section>
-<section class="jobs"><div class="sectionhead"><div><p class="eyebrow">YOUR LIBRARY</p><h2>Download queue</h2></div><button class="refresh" id="refresh">Refresh ↻</button></div><div id="jobs"><div class="empty">Your queue is ready. Paste a public link to get started.</div></div></section>
+<section class="hero"><p class="eyebrow">INSTAGRAM + FACEBOOK</p><h2>One public link. Your media shelf.</h2>
+<p class="muted">Paste a public Instagram profile, Facebook page, or post URL. Preview its public metadata first, then queue the download. Collection is capped at <span id="capItems">…</span> items per job.</p>
+<form id="form">
+<label for="url">Public Instagram or Facebook URL</label>
+<div class="inputrow"><input id="url" type="url" placeholder="https://www.instagram.com/… or facebook.com/…" required><button type="button" id="preview">Preview</button><button id="submit">Queue download <span>→</span></button></div>
+<p id="platform" class="plat"></p>
+<div id="metaPreview" class="meta hidden"></div>
+<div class="opts">
+<label class="opt"><input type="checkbox" id="photos" checked> Photos</label>
+<label class="opt"><input type="checkbox" id="videos" checked> Videos</label>
+<label class="opt">Quality <select id="quality"><option value="best">Best</option><option value="1080p">1080p max</option><option value="720p">720p max</option></select></label>
+</div>
+<label class="perm"><input type="checkbox" id="permission"> I own this media or have permission to save it</label>
+<p id="message" role="status"></p>
+</form>
+<p class="notice">No Instagram or Facebook credentials are requested. Private profiles, login-gated media, and platform restrictions cannot be accessed or bypassed. Only download content you own or are authorized to save.</p>
+</section>
+<section class="jobs"><div class="sectionhead"><div><p class="eyebrow">YOUR LIBRARY</p><h2>Download queue</h2></div><button class="refresh" id="refresh">Refresh ↻</button></div>
+<div class="filters"><input id="search" placeholder="Search URLs…"><select id="statusFilter"><option value="">All statuses</option><option>queued</option><option>running</option><option>completed</option><option>failed</option><option>canceled</option><option>expired</option></select></div>
+<div id="jobs"><div class="empty">Your queue is ready. Paste a public link to get started.</div></div>
+</section>
 <footer>OpenShelf · Anonymous access is controlled by each platform and may change at any time.</footer></main><script src="/static/app.js"></script></body></html>
